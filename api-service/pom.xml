@@ -71,6 +71,13 @@
       <scope>test</scope>
     </dependency>
 
+    <!-- Vlad Mihalcea's Hibernate Types (for Hibernate 6 / Spring Boot 3) -->
+    <dependency>
+      <groupId>com.vladmihalcea</groupId>
+      <artifactId>hibernate-types-60</artifactId>
+      <version>2.21.0</version>
+    </dependency>
+
 
     <dependency>
       <groupId>org.postgresql</groupId>

@@ -4,6 +4,7 @@ com\chronos\api\model\JobStatus.class
 com\chronos\api\repository\JobRepository.class
 com\chronos\api\dto\CreateJobRequest.class
 com\chronos\api\exception\RestExceptionHandler.class
+com\chronos\api\persistence\JsonAttributeConverter.class
 com\chronos\api\controller\JobController.class
 com\chronos\api\model\JobType.class
 com\chronos\api\ApiServiceApplication.class

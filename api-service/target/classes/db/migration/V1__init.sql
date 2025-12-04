@@ -1,4 +1,4 @@
--- Enable pgcrypto for gen_random_uuid (requires appropriate Postgres permissions)
+-- Enable pgcrypto for gen_random_uuid
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE users (
@@ -8,19 +8,26 @@ CREATE TABLE users (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
-CREATE TYPE job_type AS ENUM ('ONE_TIME', 'INTERVAL', 'CRON');
-CREATE TYPE job_status AS ENUM ('SCHEDULED','PAUSED','RUNNING','COMPLETED','FAILED','CANCELLED');
+-- Remove PostgreSQL ENUM types; use VARCHAR for portability and Hibernate compatibility
 
 CREATE TABLE jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID REFERENCES users(id),
   name TEXT NOT NULL,
   description TEXT,
-  type job_type NOT NULL,
+
+  -- Replaced job_type ENUM with VARCHAR
+  type VARCHAR(32) NOT NULL,
+
   schedule_expression TEXT,
+
+  -- JSONB fields (works with Hibernate Types)
   payload JSONB,
   retry_policy JSONB,
-  status job_status DEFAULT 'SCHEDULED',
+
+  -- Replaced job_status ENUM with VARCHAR
+  status VARCHAR(32) DEFAULT 'SCHEDULED',
+
   next_run_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
@@ -29,10 +36,14 @@ CREATE TABLE jobs (
 CREATE TABLE executions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   job_id UUID REFERENCES jobs(id) ON DELETE CASCADE,
+
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ,
+
+  -- Execution status logging (text is fine)
   status TEXT,
   attempt INT,
+
   response JSONB,
   logs TEXT
 );

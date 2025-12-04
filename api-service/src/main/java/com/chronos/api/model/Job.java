@@ -1,7 +1,11 @@
 package com.chronos.api.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.Type;
+import com.vladmihalcea.hibernate.type.json.JsonType;
+
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -25,11 +29,14 @@ public class Job {
     @Column(name = "schedule_expression")
     private String scheduleExpression;
 
+    /** JSONB fields using Hibernate-Types */
+    @Type(JsonType.class)
     @Column(columnDefinition = "jsonb")
-    private String payload;
+    private Map<String, Object> payload;
 
+    @Type(JsonType.class)
     @Column(name = "retry_policy", columnDefinition = "jsonb")
-    private String retryPolicy;
+    private Map<String, Object> retryPolicy;
 
     @Enumerated(EnumType.STRING)
     private JobStatus status;
@@ -55,7 +62,7 @@ public class Job {
         updatedAt = Instant.now();
     }
 
-    // Getters and setters
+    // Getters and Setters
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -75,11 +82,11 @@ public class Job {
     public String getScheduleExpression() { return scheduleExpression; }
     public void setScheduleExpression(String scheduleExpression) { this.scheduleExpression = scheduleExpression; }
 
-    public String getPayload() { return payload; }
-    public void setPayload(String payload) { this.payload = payload; }
+    public Map<String, Object> getPayload() { return payload; }
+    public void setPayload(Map<String, Object> payload) { this.payload = payload; }
 
-    public String getRetryPolicy() { return retryPolicy; }
-    public void setRetryPolicy(String retryPolicy) { this.retryPolicy = retryPolicy; }
+    public Map<String, Object> getRetryPolicy() { return retryPolicy; }
+    public void setRetryPolicy(Map<String, Object> retryPolicy) { this.retryPolicy = retryPolicy; }
 
     public JobStatus getStatus() { return status; }
     public void setStatus(JobStatus status) { this.status = status; }
