@@ -12,6 +12,17 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+    quartz:
+      job-store-type: memory  # for dev; DB store later
+      scheduler-name: chronos-scheduler
+      properties:
+        org.quartz.threadPool.threadCount: 5
 
 server:
   port: 8080

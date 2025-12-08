@@ -5,23 +5,40 @@ import com.chronos.api.dto.UpdateJobRequest;
 import com.chronos.api.model.Job;
 import com.chronos.api.model.JobStatus;
 import com.chronos.api.repository.JobRepository;
+import com.chronos.api.scheduler.JobSchedulerService;
+import com.chronos.api.scheduler.QuartzJobExecutor;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api/v1/jobs")
 public class JobController {
 
     private final JobRepository jobRepository;
+    private final JobSchedulerService jobSchedulerService;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
 
-    public JobController(JobRepository jobRepository) {
+    public JobController(JobRepository jobRepository,
+                         JobSchedulerService jobSchedulerService,
+                         KafkaTemplate<String, String> kafkaTemplate,
+                         ObjectMapper objectMapper) {
         this.jobRepository = jobRepository;
+        this.jobSchedulerService = jobSchedulerService;
+        this.kafkaTemplate = kafkaTemplate;
+        this.objectMapper = objectMapper;
     }
+
+    // -------------------------------------------------------------------------
+    // CREATE
+    // -------------------------------------------------------------------------
 
     @PostMapping
     public ResponseEntity<Job> createJob(@Valid @RequestBody CreateJobRequest req) {
@@ -30,18 +47,27 @@ public class JobController {
         job.setDescription(req.getDescription());
         job.setType(req.getType());
         job.setScheduleExpression(req.getScheduleExpression());
-
-        // Store the payload/retryPolicy as Map -> converted to JSONB by converter
         job.setPayload(req.getPayload());
-        if (req.getRetryPolicy() != null) {
-            job.setRetryPolicy(req.getRetryPolicy());
-        }
-
+        job.setRetryPolicy(req.getRetryPolicy());
         job.setStatus(JobStatus.SCHEDULED);
 
         Job saved = jobRepository.save(job);
-        return new ResponseEntity<>(saved, HttpStatus.CREATED);
+
+        // Attempt to schedule (ONE_TIME / INTERVAL / CRON)
+        try {
+            jobSchedulerService.schedule(saved);
+        } catch (Exception e) {
+            // In a real system you'd use proper logging and maybe mark as FAILED/PAUSED
+            System.err.println("Failed to schedule job after create (id="
+                    + saved.getId() + "): " + e.getMessage());
+        }
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
+
+    // -------------------------------------------------------------------------
+    // READ
+    // -------------------------------------------------------------------------
 
     @GetMapping
     public List<Job> listJobs() {
@@ -50,32 +76,120 @@ public class JobController {
 
     @GetMapping("/{id}")
     public ResponseEntity<Job> getJob(@PathVariable UUID id) {
-        return jobRepository.findById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        Optional<Job> opt = jobRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(opt.get());
     }
+
+    // -------------------------------------------------------------------------
+    // UPDATE / PATCH
+    // -------------------------------------------------------------------------
 
     @PatchMapping("/{id}")
-    public ResponseEntity<Job> updateJob(@PathVariable UUID id, @RequestBody UpdateJobRequest req) {
-        return jobRepository.findById(id).map(job -> {
-            if (req.getScheduleExpression() != null) job.setScheduleExpression(req.getScheduleExpression());
-            if (req.getRetryPolicy() != null) {
-                job.setRetryPolicy(req.getRetryPolicy());
+    public ResponseEntity<Job> updateJob(@PathVariable UUID id,
+                                         @RequestBody UpdateJobRequest req) {
+        Optional<Job> opt = jobRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Job job = opt.get();
+
+        if (req.getScheduleExpression() != null) {
+            job.setScheduleExpression(req.getScheduleExpression());
+        }
+
+        if (req.getRetryPolicy() != null) {
+            job.setRetryPolicy(req.getRetryPolicy());
+        }
+
+        if (req.getStatus() != null) {
+            try {
+                JobStatus newStatus = JobStatus.valueOf(req.getStatus());
+                job.setStatus(newStatus);
+            } catch (IllegalArgumentException ex) {
+                // This will be turned into a 400 by RestExceptionHandler
+                throw new IllegalArgumentException("Invalid job status: " + req.getStatus());
             }
-            if (req.getStatus() != null) {
-                try { job.setStatus(JobStatus.valueOf(req.getStatus())); } catch(Exception ex){}
+        }
+
+        Job saved = jobRepository.save(job);
+
+        // Update scheduler based on new status / schedule
+        try {
+            if (saved.getStatus() == JobStatus.SCHEDULED) {
+                jobSchedulerService.schedule(saved);
+            } else if (saved.getStatus() == JobStatus.PAUSED || saved.getStatus() == JobStatus.CANCELLED) {
+                jobSchedulerService.unschedule(saved.getId());
             }
-            Job saved = jobRepository.save(job);
-            return ResponseEntity.ok(saved);
-        }).orElse(ResponseEntity.notFound().build());
+        } catch (Exception e) {
+            System.err.println("Failed to update scheduler after job update (id="
+                    + saved.getId() + "): " + e.getMessage());
+        }
+
+        return ResponseEntity.ok(saved);
     }
 
-//    @DeleteMapping("/{id}")
-//    public ResponseEntity<Void> deleteJob(@PathVariable UUID id) {
-//        return jobRepository.findById(id).map(job -> {
-//            job.setStatus(JobStatus.CANCELLED);
-//            jobRepository.save(job);
-//            return ResponseEntity.noContent().build();
-//        }).orElse(ResponseEntity.notFound().<Object>build());
-//    }
+    // -------------------------------------------------------------------------
+    // DELETE / CANCEL
+    // -------------------------------------------------------------------------
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteJob(@PathVariable UUID id) {
+        Optional<Job> opt = jobRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Job job = opt.get();
+        job.setStatus(JobStatus.CANCELLED);
+        jobRepository.save(job);
+
+        try {
+            jobSchedulerService.unschedule(job.getId());
+        } catch (Exception e) {
+            System.err.println("Failed to unschedule job after delete (id="
+                    + job.getId() + "): " + e.getMessage());
+        }
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // -------------------------------------------------------------------------
+    // RUN NOW
+    // -------------------------------------------------------------------------
+
+    /**
+     * Run-Now endpoint: publish an immediate execution command to Kafka,
+     * independent of the regular schedule.
+     */
+    @PostMapping("/{id}/run-now")
+    public ResponseEntity<Void> runNow(@PathVariable UUID id) {
+        Optional<Job> opt = jobRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Job job = opt.get();
+
+        try {
+            Map<String, Object> event = new HashMap<>();
+            event.put("jobId", job.getId().toString());
+            String json = objectMapper.writeValueAsString(event);
+
+            ProducerRecord<String, String> record =
+                    new ProducerRecord<>(QuartzJobExecutor.TOPIC_NAME,
+                            job.getId().toString(),
+                            json);
+
+            kafkaTemplate.send(record);
+        } catch (Exception e) {
+            // Let RestExceptionHandler turn this into a 500
+            throw new RuntimeException("Failed to publish run-now event: " + e.getMessage(), e);
+        }
+
+        return ResponseEntity.accepted().build();
+    }
 }
