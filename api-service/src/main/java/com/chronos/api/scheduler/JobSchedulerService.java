@@ -5,6 +5,7 @@ import com.chronos.api.model.JobStatus;
 import com.chronos.api.model.JobType;
 import com.chronos.api.repository.JobRepository;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.quartz.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -156,5 +157,11 @@ public class JobSchedulerService {
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("Invalid INTERVAL scheduleExpression (expected integer seconds). Got: " + expr);
         }
+    }
+
+    @PreDestroy
+    public void shutdown() throws org.quartz.SchedulerException {
+        System.out.println("Shutting down Quartz scheduler gracefully...");
+        scheduler.shutdown(true);
     }
 }

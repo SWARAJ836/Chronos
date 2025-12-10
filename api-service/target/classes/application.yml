@@ -24,6 +24,18 @@ spring:
       properties:
         org.quartz.threadPool.threadCount: 5
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: api-service
+
 server:
   port: 8080
 

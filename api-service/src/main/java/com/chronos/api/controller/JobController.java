@@ -76,9 +76,44 @@ public class JobController {
     // -------------------------------------------------------------------------
 
     @GetMapping
-    public List<Job> listJobs() {
-        return jobRepository.findAll();
+    public ResponseEntity<Map<String, Object>> listJobs(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size,
+            @RequestParam(name = "owner", required = false) UUID ownerId,
+            @RequestParam(name = "status", required = false) JobStatus status,
+            @RequestParam(name = "type", required = false) com.chronos.api.model.JobType type,
+            @RequestParam(name = "nextRunBefore", required = false) java.time.Instant nextRunBefore
+    ) {
+        org.springframework.data.domain.Pageable pageable =
+                org.springframework.data.domain.PageRequest.of(page, size);
+
+        org.springframework.data.jpa.domain.Specification<Job> spec = (root, query, cb) -> cb.conjunction();
+
+        if (ownerId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("ownerId"), ownerId));
+        }
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (type != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("type"), type));
+        }
+        if (nextRunBefore != null) {
+            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("nextRunAt"), nextRunBefore));
+        }
+
+        var pageResult = jobRepository.findAll(spec, pageable);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("content", pageResult.getContent());
+        body.put("page", pageResult.getNumber());
+        body.put("size", pageResult.getSize());
+        body.put("totalElements", pageResult.getTotalElements());
+        body.put("totalPages", pageResult.getTotalPages());
+
+        return ResponseEntity.ok(body);
     }
+
 
     @GetMapping("/{id}")
     public ResponseEntity<Job> getJob(@PathVariable UUID id) {

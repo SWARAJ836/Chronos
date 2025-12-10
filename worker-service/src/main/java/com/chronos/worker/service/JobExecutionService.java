@@ -6,6 +6,9 @@ import com.chronos.worker.model.JobStatus;
 import com.chronos.worker.model.JobType;
 import com.chronos.worker.repository.ExecutionRepository;
 import com.chronos.worker.repository.JobRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,21 +28,37 @@ public class JobExecutionService {
     private final HttpExecutionService httpExecutionService;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
+    private final Counter successCounter;
+    private final Counter failureCounter;
+    private final Timer latencyTimer;
+
     public JobExecutionService(JobRepository jobRepository,
                                ExecutionRepository executionRepository,
                                HttpExecutionService httpExecutionService,
-                               KafkaTemplate<String, String> kafkaTemplate) {
+                               KafkaTemplate<String, String> kafkaTemplate,
+                               MeterRegistry meterRegistry) {
         this.jobRepository = jobRepository;
         this.executionRepository = executionRepository;
         this.httpExecutionService = httpExecutionService;
         this.kafkaTemplate = kafkaTemplate;
+
+        this.successCounter = Counter.builder("chronos_worker_success_count")
+                .description("Number of successfully executed jobs")
+                .register(meterRegistry);
+
+        this.failureCounter = Counter.builder("chronos_worker_failure_count")
+                .description("Number of failed job executions")
+                .register(meterRegistry);
+
+        this.latencyTimer = Timer.builder("chronos_worker_execution_latency")
+                .description("Job execution latency")
+                .register(meterRegistry);
     }
 
     @Transactional
     public void handleExecution(UUID jobId, int attempt, String rawMessageJson) {
         Job job = jobRepository.findById(jobId).orElse(null);
         if (job == null) {
-            // Send to DLQ since job metadata is missing
             kafkaTemplate.send(DLQ_TOPIC, jobId.toString(), rawMessageJson);
             return;
         }
@@ -55,6 +74,7 @@ public class JobExecutionService {
 
         boolean success = false;
 
+        long start = System.nanoTime();
         try {
             if (job.getPayload() == null || job.getPayload().isEmpty()) {
                 throw new IllegalArgumentException("Job payload is empty");
@@ -74,6 +94,9 @@ public class JobExecutionService {
         } catch (Exception e) {
             logs = "Execution failed: " + e.getMessage();
             response.put("error", e.getMessage());
+        } finally {
+            long end = System.nanoTime();
+            latencyTimer.record(end - start, java.util.concurrent.TimeUnit.NANOSECONDS);
         }
 
         execution.setFinishedAt(Instant.now());
@@ -83,22 +106,23 @@ public class JobExecutionService {
 
         executionRepository.save(execution);
 
-        // Update job status for ONE_TIME jobs on success
-        if (success && job.getType() == JobType.ONE_TIME) {
-            job.setStatus(JobStatus.COMPLETED);
-            jobRepository.save(job);
-        }
+        if (success) {
+            successCounter.increment();
 
-        // Retry logic
-        if (!success) {
+            if (job.getType() == JobType.ONE_TIME) {
+                job.setStatus(JobStatus.COMPLETED);
+                jobRepository.save(job);
+            }
+        } else {
+            failureCounter.increment();
+
             int maxAttempts = getMaxAttempts(job);
             long baseDelayMs = getBaseDelayMs(job);
 
             if (attempt < maxAttempts) {
-                long delayMs = (long) (baseDelayMs * Math.pow(2, attempt - 1)); // exponential
+                long delayMs = (long) (baseDelayMs * Math.pow(2, attempt - 1));
                 scheduleRetry(jobId, attempt + 1, rawMessageJson, delayMs);
             } else {
-                // Exhausted attempts → send to DLQ
                 kafkaTemplate.send(DLQ_TOPIC, jobId.toString(), rawMessageJson);
                 job.setStatus(JobStatus.FAILED);
                 jobRepository.save(job);
@@ -130,7 +154,6 @@ public class JobExecutionService {
         new Thread(() -> {
             try {
                 Thread.sleep(delayMs);
-                // Simple retry republish: include attempt in payload for worker to read
                 kafkaTemplate.send("chronos-execute-job", jobId.toString(),
                         "{\"jobId\":\"" + jobId + "\",\"attempt\":" + nextAttempt + "}");
             } catch (InterruptedException e) {
