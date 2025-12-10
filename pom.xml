@@ -29,6 +29,7 @@
   <modules>
     <module>api-service</module>
     <module>worker</module>
+      <module>worker-service</module>
   </modules>
 
   <build>

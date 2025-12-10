@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: worker-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/chronos
+    username: chronos
+    password: chronos
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: Asia/Kolkata   # ✅ valid IANA timezone
+        show_sql: false
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: chronos-worker-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+
+server:
+  port: 8081
+
+logging:
+  level:
+    root: INFO
+    org.springframework.kafka: INFO

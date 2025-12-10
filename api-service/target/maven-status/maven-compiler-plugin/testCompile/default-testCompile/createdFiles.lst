@@ -1,3 +1,4 @@
 com\chronos\api\controller\JobControllerTest.class
 com\chronos\api\repository\JobRepositoryTest.class
+com\chronos\api\integration\JobRunNowKafkaIntegrationTest.class
 com\chronos\api\integration\JobSchedulerKafkaIntegrationTest.class

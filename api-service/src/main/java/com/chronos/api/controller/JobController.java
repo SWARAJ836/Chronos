@@ -1,9 +1,12 @@
 package com.chronos.api.controller;
 
 import com.chronos.api.dto.CreateJobRequest;
+import com.chronos.api.dto.ExecutionResponseDto;
 import com.chronos.api.dto.UpdateJobRequest;
+import com.chronos.api.model.Execution;
 import com.chronos.api.model.Job;
 import com.chronos.api.model.JobStatus;
+import com.chronos.api.repository.ExecutionRepository;
 import com.chronos.api.repository.JobRepository;
 import com.chronos.api.scheduler.JobSchedulerService;
 import com.chronos.api.scheduler.QuartzJobExecutor;
@@ -22,15 +25,18 @@ import java.util.*;
 public class JobController {
 
     private final JobRepository jobRepository;
+    private final ExecutionRepository executionRepository;
     private final JobSchedulerService jobSchedulerService;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
     public JobController(JobRepository jobRepository,
+                         ExecutionRepository executionRepository,
                          JobSchedulerService jobSchedulerService,
                          KafkaTemplate<String, String> kafkaTemplate,
                          ObjectMapper objectMapper) {
         this.jobRepository = jobRepository;
+        this.executionRepository = executionRepository;
         this.jobSchedulerService = jobSchedulerService;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
@@ -192,4 +198,35 @@ public class JobController {
 
         return ResponseEntity.accepted().build();
     }
+
+    // -------------------------------------------------------------------------
+    // EXECUTION HISTORY
+    // -------------------------------------------------------------------------
+
+    /**
+     * Get execution history for a job (most recent first).
+     */
+    @GetMapping("/{id}/executions")
+    public ResponseEntity<List<ExecutionResponseDto>> getExecutions(@PathVariable UUID id) {
+        if (!jobRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        List<Execution> executions = executionRepository.findByJob_IdOrderByStartedAtDesc(id);
+
+        List<ExecutionResponseDto> dtos = executions.stream().map(exec -> {
+            ExecutionResponseDto dto = new ExecutionResponseDto();
+            dto.setId(exec.getId());
+            dto.setStartedAt(exec.getStartedAt());
+            dto.setFinishedAt(exec.getFinishedAt());
+            dto.setStatus(exec.getStatus());
+            dto.setAttempt(exec.getAttempt());
+            dto.setResponse(exec.getResponse());
+            dto.setLogs(exec.getLogs());
+            return dto;
+        }).toList();
+
+        return ResponseEntity.ok(dtos);
+    }
+
 }

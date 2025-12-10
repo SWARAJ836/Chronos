@@ -1,8 +1,8 @@
 -------------------------------------------------------------------------------
 Test set: com.chronos.api.repository.JobRepositoryTest
 -------------------------------------------------------------------------------
-Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.459 s <<< FAILURE! -- in com.chronos.api.repository.JobRepositoryTest
-com.chronos.api.repository.JobRepositoryTest -- Time elapsed: 0.459 s <<< ERROR!
+Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.469 s <<< FAILURE! -- in com.chronos.api.repository.JobRepositoryTest
+com.chronos.api.repository.JobRepositoryTest -- Time elapsed: 0.469 s <<< ERROR!
 java.lang.IllegalStateException: Could not find a valid Docker environment. Please see logs and check configuration
 	at org.testcontainers.dockerclient.DockerClientProviderStrategy.lambda$getFirstValidStrategy$7(DockerClientProviderStrategy.java:276)
 	at java.base/java.util.Optional.orElseThrow(Optional.java:403)

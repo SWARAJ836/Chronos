@@ -7,6 +7,7 @@
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <module name="worker" />
+        <module name="worker-service" />
         <module name="api-service" />
       </profile>
     </annotationProcessing>
