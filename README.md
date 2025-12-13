@@ -37,6 +37,7 @@ docker exec -it infra-kafka-1   kafka-console-consumer --bootstrap-server localh
 This will show messages as Quartz publishes them. ( see the key + value )
 
 INTEGRATION with Worker-Service:
+
 Open Git Bash (Terminal #3).
 
 1) Build & Run the WORKER service:
