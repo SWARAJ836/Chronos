@@ -1,31 +1,67 @@
-# CHRONOS Sprint 1 - Starter
+SWARAJ Chronos App
+Prerequisites:
+Make sure the machine where you run the project has:
+1.	Java 17 JDK installed and java on PATH.
+o	Check: java -version should show an OpenJDK / Temurin 17.x line.
+2.	Maven (optional if you use the Docker build container, but required for ./scripts/build.sh):
+o	Check: mvn -v
+3.	Docker & Docker Compose installed and running (required for infra scripts).
+o	Check: docker --version and docker-compose --version (or docker compose version).
+4.	Ports 5432 (Postgres) and 9092 (Kafka) free on localhost or change docker-compose accordingly.
+If any of these are missing, install them locally before proceeding.
 
-This is a runnable starter scaffold for Sprint 1 of CHRONOS. It includes:
+Open Git Bash (Terminal #1).
 
-- Parent Maven POM and two modules: `api-service` and `worker`
-- Docker Compose for Postgres + Zookeeper + Kafka
-- Flyway migrations (V1)
-- Spring Boot API service with Job CRUD endpoints
-- DTO validation and exception handler
-- Unit tests (repository + controller)
+Open a terminal and cd to the root of the project that contains:
+pom.xml, api-service/, infra/, worker-service/, & scripts/.
+ls
+1) Start infrastructure (Postgres + Kafka + Zookeeper)
+This runs the Docker services defined in infra/docker-compose.yml.
+docker-compose up -d
+docker ps 
+2) Build the project (Maven)
+TO SKIP TESTS		- if Tests are failing
+mvn -pl api-service -DskipTests package
+3) Run the API service:
+java -Duser.timezone=Asia/Kolkata -jar api-service/target/api-service-0.1.0-SNAPSHOT.jar
+Test
+Open Git Bash (Terminal #2).
+Start a Kafka consumer inside the Kafka container
 
-Run locally:
-1. Start infra: `cd infra && docker-compose up -d`
-2. Build: `mvn -pl api-service -am clean package`
-3. Run: `java -jar api-service/target/api-service-0.1.0-SNAPSHOT.jar`
+1)	List all Kafka topics
+docker exec -it infra-kafka-1   kafka-topics --bootstrap-server localhost:9092 –list
+2)	Consume messages from your topic:
+docker exec -it infra-kafka-1   kafka-console-consumer --bootstrap-server localhost:9092   --topic chronos-execute-job   --from-beginning   --property print.key=true   --property print.value=true   --property key.separator=" | "
+This will show messages as Quartz publishes them. ( see the key + value )
+
+INTEGRATION with Worker-Service:
+Open Git Bash (Terminal #3).
+
+1) Build & Run the WORKER service:
+mvn -pl worker-service clean package
+java -Duser.timezone=Asia/Kolkata -jar worker-service/target/worker-service-0.1.0-SNAPSHOT.jar
+
+Open Git Bash (Terminal #4).
+
+2) Connect to Postgres inside container:
+docker exec -it infra-postgres-1 psql -U chronos -d chronos
+You should see a prompt like:
+chronos=#
+3) Now run a query to show recent executions:
+SELECT id, job_id, status, attempt, started_at, finished_at
+FROM executions
+ORDER BY started_at DESC
+LIMIT 20;
+Auto-refresh the query every 2 seconds
+\watch 2
+Stop watching: 
+Ctrl + C
+Exit psql:
+ \q
 
 
 
-## Build & Run Scripts
 
-Unix scripts live in `scripts/` and are executable. Basic commands:
 
-```bash
-./scripts/run-infra.sh    # start Postgres + Kafka (docker-compose)
-./scripts/build.sh        # build all modules
-./scripts/run-api.sh      # run API jar (builds if not present)
-./scripts/test.sh         # run unit tests for api-service
-./scripts/stop-infra.sh   # stop infra
-```
 
-Windows equivalents are `scripts/*.bat`.
+
