@@ -24,8 +24,10 @@ TO SKIP TESTS		- if Tests are failing
 mvn -pl api-service -DskipTests package
 3) Run the API service:
 java -Duser.timezone=Asia/Kolkata -jar api-service/target/api-service-0.1.0-SNAPSHOT.jar
+
 Test
 Open Git Bash (Terminal #2).
+
 Start a Kafka consumer inside the Kafka container
 
 1)	List all Kafka topics
