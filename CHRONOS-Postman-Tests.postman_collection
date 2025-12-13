@@ -1,0 +1,262 @@
+{
+	"info": {
+		"_postman_id": "fe0bc2ed-a067-4966-8fd7-3861798e41bf",
+		"name": "CHRONOS - Fresh Basic Flow",
+		"description": "Minimal collection to test CHRONOS api-service with security, jobs, scheduler, and executions.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "46098510",
+		"_collection_link": "https://www.postman.com/swaraj-6562739/workspace/demo-workspace-2/collection/46098510-fe0bc2ed-a067-4966-8fd7-3861798e41bf?action=share&source=collection_link&creator=46098510"
+	},
+	"item": [
+		{
+			"name": "0 - Health",
+			"item": [
+				{
+					"name": "Health Check (no auth required)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/actuator/health",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"actuator",
+								"health"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "1 - Jobs Core Flow",
+			"item": [
+				{
+					"name": "Create Job - INTERVAL (every 10s)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status is 201\", function () {",
+									"  pm.response.to.have.status(201);",
+									"});",
+									"",
+									"var json = pm.response.json();",
+									"if (json && json.id) {",
+									"  pm.collectionVariables.set(\"jobId\", json.id);",
+									"  console.log(\"Saved jobId to collection variables:\", json.id);",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"interval-test\",\n  \"description\": \"Interval job firing every 10 seconds\",\n  \"type\": \"INTERVAL\",\n  \"scheduleExpression\": \"10\",\n  \"payload\": {\n    \"type\": \"HTTP\",\n    \"method\": \"GET\",\n    \"url\": \"https://httpbin.org/get\"\n  },\n  \"retryPolicy\": {\n    \"attempts\": 3,\n    \"backoff\": \"exponential\",\n    \"baseMs\": 1000\n  }\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs"
+							]
+						},
+						"description": "Creates an INTERVAL job that fires every 10 seconds."
+					},
+					"response": []
+				},
+				{
+					"name": "Get Job by ID",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs",
+								"{{jobId}}"
+							]
+						},
+						"description": "Fetch the job created earlier using its ID."
+					},
+					"response": []
+				},
+				{
+					"name": "List Jobs (simple)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs"
+							]
+						},
+						"description": "List all jobs (your new interval job should be in here)."
+					},
+					"response": []
+				},
+				{
+					"name": "Run Now - POST /jobs/{id}/run-now",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}/run-now",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs",
+								"{{jobId}}",
+								"run-now"
+							]
+						},
+						"description": "Immediately trigger the job execution (publishes to Kafka)."
+					},
+					"response": []
+				},
+				{
+					"name": "Cancel Job (PATCH status=CANCELLED)",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"status\": \"CANCELLED\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs",
+								"{{jobId}}"
+							]
+						},
+						"description": "Marks job as CANCELLED and unschedules it in Quartz."
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Job (DELETE /jobs/{id})",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs",
+								"{{jobId}}"
+							]
+						},
+						"description": "Deletes job and unschedules it. Returns 204 if exists."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "2 - Executions",
+			"item": [
+				{
+					"name": "Get Job Execution History",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/jobs/{{jobId}}/executions",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"jobs",
+								"{{jobId}}",
+								"executions"
+							]
+						},
+						"description": "List executions for the selected job. Requires worker-service to be running and writing to executions table."
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"auth": {
+		"type": "basic",
+		"basic": [
+			{
+				"key": "username",
+				"value": "{{username}}",
+				"type": "string"
+			},
+			{
+				"key": "password",
+				"value": "{{password}}",
+				"type": "string"
+			}
+		]
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8080"
+		},
+		{
+			"key": "username",
+			"value": "user"
+		},
+		{
+			"key": "password",
+			"value": "password"
+		},
+		{
+			"key": "jobId",
+			"value": ""
+		}
+	]
+}
